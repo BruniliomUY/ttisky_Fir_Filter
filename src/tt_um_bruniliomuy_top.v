@@ -32,7 +32,7 @@ wire signed [7:0] fir_output;
 //Timing
 //Buffer_timing
 localparam integer CLK_HZ    = 25_000_000;
-localparam integer SAMPLE_HZ = 16_000; // debe coincidir con lo asumido en filtro_fir/testbenches
+localparam integer SAMPLE_HZ = 8_000; // debe coincidir con lo asumido en filtro_fir/testbenches
 localparam [31:0]  DIVIDER_FULL = CLK_HZ / SAMPLE_HZ;
 localparam [11:0]  DIVIDER      = DIVIDER_FULL[11:0];
 
