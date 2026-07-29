@@ -173,13 +173,13 @@ async def test_uart_tx_activity(dut):
     )
 
 @cocotb.test()
-async def test_filter_2khz_sine(dut):
+async def test_filter_1khz_sine(dut):
     """Prueba la respuesta de todos los filtros ante una entrada senoidal de 2kHz."""
     await start_clock(dut)
     
     # Parámetros de la sinusoide
     f_s = 8000       # Frecuencia de muestreo en Hz
-    f_c = 2000       # Frecuencia de la señal (2 kHz)
+    f_c = 1000       # Frecuencia de la señal (1 kHz)
     amplitude = 127  # Máxima amplitud para 8 bits con signo
     num_samples = 40 # 10 ciclos completos de la onda (4 muestras por ciclo)
     
