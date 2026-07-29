@@ -11,7 +11,7 @@ CLK_PERIOD_NS = 40
 
 # Debe coincidir con el DIVIDER calculado en tt_um_bruniliomuy_top.v
 # (CLK_HZ / SAMPLE_HZ = 25_000_000 / 8_000)
-SAMPLE_DIVIDER = 25_000_000 // 8_000
+SAMPLE_DIVIDER = 25_000_000 // 16_000
 
 # Debe coincidir con BAUD_DIVIDER en tt_um_bruniliomuy_top.v
 # (CLK_HZ / BAUD = 25_000_000 / 115200)
@@ -178,7 +178,7 @@ async def test_filter_2khz_sine(dut):
     await start_clock(dut)
     
     # Parámetros de la sinusoide
-    f_s = 8000       # Frecuencia de muestreo en Hz
+    f_s = 16000       # Frecuencia de muestreo en Hz
     f_c = 2000       # Frecuencia de la señal (2 kHz)
     amplitude = 127  # Máxima amplitud para 8 bits con signo
     num_samples = 40 # 10 ciclos completos de la onda (4 muestras por ciclo)
