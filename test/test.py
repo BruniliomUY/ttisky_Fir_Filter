@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: © 2024 Tiny Tapeout
 # SPDX-License-Identifier: Apache-2.0
 
+import math
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles
@@ -94,17 +95,9 @@ async def test_allpass_tracks_input(dut):
     test_value = 40  # muestra de entrada (Q1.7 ~ 0.3125)
     await settle_filter(dut, test_value)
 
-    # NOTA: la instancia del DUT en tb.v se llama "fir_filter", no "user_project".
-    # NOTA: usamos dut.uo_out (pin de top-level) en vez de la señal interna
-    # fir_output. Esta ultima no sobrevive a la sintesis: en gate-level, los
-    # nombres de cables internos se aplanan/renombran y solo los PUERTOS del
-    # modulo top persisten. uo_out funciona igual en RTL y en gate-level.
     fir_out = to_signed8(dut.uo_out.value)
     dut._log.info(f"fir_output (allpass) = {fir_out}, esperado ~ {test_value}")
 
-    # Tolerancia amplia a proposito: solo confirmamos que sigue la entrada,
-    # no un valor exacto de bit. Si esto falla por mucho, revisar el escalado
-    # de SatTruncFP (ver conversacion sobre NBF_XI).
     assert abs(fir_out - test_value) <= 4, (
         f"El modo allpass deberia devolver ~{test_value}, se obtuvo {fir_out}"
     )
@@ -138,12 +131,7 @@ async def test_filter_select_changes_output(dut):
 
 @cocotb.test()
 async def test_vga_sync_toggles(dut):
-    """hsync debe alternar en algun momento: confirma que hvsync_generator corre.
-
-    NOTA: si el modulo VGA fue removido del top (ver comentario en
-    tt_um_bruniliomuy_top.v: "VGA removido por area"), este test ya no aplica
-    y deberia eliminarse o saltarse (pytest.skip), en vez de fallar.
-    """
+    """hsync debe alternar en algun momento: confirma que hvsync_generator corre."""
     await start_clock(dut)
     await reset_dut(dut)
 
@@ -166,17 +154,7 @@ async def test_vga_sync_toggles(dut):
 
 @cocotb.test()
 async def test_uart_tx_activity(dut):
-    """Confirma actividad en la linea TX (uio_out[0]) tras varias muestras.
-
-    Muestreamos con paso FINO (bien por debajo del periodo de baud_tick,
-    ~217 ciclos de clk) durante varios periodos de sample_tick completos.
-    El test anterior solo miraba uio_out una vez por cada sample_tick
-    (cada 3125 ciclos), pero un frame UART completo (start+8 datos+stop =
-    10 bits = ~2170 ciclos) termina ANTES de que llegue el siguiente
-    sample_tick, dejando ~955 ciclos de linea inactiva (tx=1) en cada
-    periodo. Si el punto de muestreo caia siempre en esa ventana inactiva,
-    el test fallaba por aliasing, no porque el UART estuviera roto.
-    """
+    """Confirma actividad en la linea TX (uio_out[0]) tras varias muestras."""
     await start_clock(dut)
     await reset_dut(dut)
     dut.ui_in.value = 60
@@ -193,3 +171,38 @@ async def test_uart_tx_activity(dut):
         "TX nunca cambio de nivel en varios periodos de muestreo; "
         "revisar baud_tick / wr_en en el transmitter"
     )
+
+@cocotb.test()
+async def test_filter_2khz_sine(dut):
+    """Prueba la respuesta del filtro ante una entrada senoidal de 2kHz."""
+    await start_clock(dut)
+    await reset_dut(dut)
+    
+    # 1. Seleccionar el banco de filtros a probar (ej. LOWPASS)
+    set_filter(dut, FILTER_LOWPASS)
+    
+    # 2. Parámetros de la sinusoide
+    f_s = 8000       # Frecuencia de muestreo en Hz
+    f_c = 2000       # Frecuencia de la señal (2 kHz)
+    amplitude = 127  # Máxima amplitud para 8 bits con signo
+    num_samples = 40 # 10 ciclos completos de la onda (4 muestras por ciclo)
+    
+    dut._log.info(f"Iniciando inyección de tono de {f_c}Hz...")
+
+    for n in range(num_samples):
+        # Calcular el valor ideal de la onda en el instante n
+        ideal_val = amplitude * math.sin(2 * math.pi * f_c * n / f_s)
+        
+        # Redondear y aplicar máscara para complemento a 2 en 8 bits
+        sample_val = int(ideal_val) & 0xFF
+        
+        # Inyectar la muestra en la entrada del DUT
+        dut.ui_in.value = sample_val
+        
+        # Esperar la cantidad de ciclos de reloj de un período de muestreo
+        await ClockCycles(dut.clk, SAMPLE_DIVIDER)
+        
+        # Leer la salida uo_out
+        fir_out = to_signed8(dut.uo_out.value)
+        
+        dut._log.info(f"Muestra {n}: in={int(ideal_val):4} (0x{sample_val:02X}) | fir_output = {fir_out}")
