@@ -174,35 +174,43 @@ async def test_uart_tx_activity(dut):
 
 @cocotb.test()
 async def test_filter_2khz_sine(dut):
-    """Prueba la respuesta del filtro ante una entrada senoidal de 2kHz."""
+    """Prueba la respuesta de todos los filtros ante una entrada senoidal de 2kHz."""
     await start_clock(dut)
-    await reset_dut(dut)
     
-    # 1. Seleccionar el banco de filtros a probar (ej. LOWPASS)
-    set_filter(dut, FILTER_LOWPASS)
-    
-    # 2. Parámetros de la sinusoide
+    # Parámetros de la sinusoide
     f_s = 8000       # Frecuencia de muestreo en Hz
     f_c = 2000       # Frecuencia de la señal (2 kHz)
     amplitude = 127  # Máxima amplitud para 8 bits con signo
     num_samples = 40 # 10 ciclos completos de la onda (4 muestras por ciclo)
     
-    dut._log.info(f"Iniciando inyección de tono de {f_c}Hz...")
+    for sel, name in [
+        (FILTER_HIGHPASS, "highpass"),
+        (FILTER_LOWPASS, "lowpass"),
+        (FILTER_BANDPASS, "bandpass"),
+        (FILTER_ALLPASS, "allpass"),
+    ]:
+        dut._log.info(f"--- Iniciando prueba con filtro: {name.upper()} ---")
+        
+        # Resetear el DUT para cada filtro asegura que partimos de un estado limpio
+        await reset_dut(dut)
+        set_filter(dut, sel)
+        
+        dut._log.info(f"Iniciando inyección de tono de {f_c}Hz para {name}...")
 
-    for n in range(num_samples):
-        # Calcular el valor ideal de la onda en el instante n
-        ideal_val = amplitude * math.sin(2 * math.pi * f_c * n / f_s)
-        
-        # Redondear y aplicar máscara para complemento a 2 en 8 bits
-        sample_val = int(ideal_val) & 0xFF
-        
-        # Inyectar la muestra en la entrada del DUT
-        dut.ui_in.value = sample_val
-        
-        # Esperar la cantidad de ciclos de reloj de un período de muestreo
-        await ClockCycles(dut.clk, SAMPLE_DIVIDER)
-        
-        # Leer la salida uo_out
-        fir_out = to_signed8(dut.uo_out.value)
-        
-        dut._log.info(f"Muestra {n}: in={int(ideal_val):4} (0x{sample_val:02X}) | fir_output = {fir_out}")
+        for n in range(num_samples):
+            # Calcular el valor ideal de la onda en el instante n
+            ideal_val = amplitude * math.sin(2 * math.pi * f_c * n / f_s)
+            
+            # Redondear y aplicar máscara para complemento a 2 en 8 bits
+            sample_val = int(ideal_val) & 0xFF
+            
+            # Inyectar la muestra en la entrada del DUT
+            dut.ui_in.value = sample_val
+            
+            # Esperar la cantidad de ciclos de reloj de un período de muestreo
+            await ClockCycles(dut.clk, SAMPLE_DIVIDER)
+            
+            # Leer la salida uo_out
+            fir_out = to_signed8(dut.uo_out.value)
+            
+            dut._log.info(f"[{name}] Muestra {n}: in={int(ideal_val):4} (0x{sample_val:02X}) | fir_output = {fir_out}")
