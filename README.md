@@ -1,42 +1,75 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
-# Tiny Tapeout Verilog Project Template
+# FIR Filter with UART output
 
-- [Read the documentation for project](docs/info.md)
+A selectable 8-bit FIR (Finite Impulse Response) filter written in Verilog for [Tiny Tapeout](https://tinytapeout.com). It includes four filter types and sends the filtered signal over UART.
 
-## What is Tiny Tapeout?
+- [Project documentation](docs/info.md)
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+## How it works
 
-To learn more and get started, visit https://tinytapeout.com.
+The design takes a digital audio signal on `ui_in`, filters it and sends the result through `uart_tx.v`. It samples the input at 8 kHz, which gives a bandwidth of 4 kHz.
 
-## Set up your Verilog project
+The filter uses fixed-point arithmetic, with 11 coefficients in Q1.7 format. To save area, a single multiplier and accumulator is reused for all the coefficients. The output is truncated and saturated to 8 bits.
 
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
+The filter type is selected with two pins:
 
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
+| `uio[2]` | `uio[1]` | Filter | Response |
+|:---:|:---:|---|---|
+| 0 | 0 | High pass | Stops 0 to 1000 Hz, passes 1500 to 4000 Hz |
+| 0 | 1 | Low pass | Passes 0 to 1000 Hz, stops 1500 to 4000 Hz |
+| 1 | 0 | Band pass | Passes 2000 to 3200 Hz, with the peak near 2.6 kHz |
+| 1 | 1 | All pass | Passes the full band with a gain close to 1 |
 
-## Enable GitHub actions to build the results page
+The all-pass option uses a single coefficient.
 
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
+![Frequency response of the four filters](docs/filter_frequency_response.png)
 
-## Resources
+## Pinout
 
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
+| Pin | Direction | Function |
+|---|---|---|
+| `ui[7:0]` | Input | Input sample, signed 8-bit (two's complement) |
+| `uo[7:0]` | Output | Filtered sample, signed 8-bit |
+| `uio[0]` | Output | UART TX |
+| `uio[2:1]` | Input | Filter selection |
 
-## What next?
+## How to test
 
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+1. Provide a 25 MHz clock and reset the design with `rst_n` low.
+2. Select a filter with `uio[2:1]`.
+3. Apply the 8-bit input signal to `ui[7:0]`. The design takes one sample every 125 µs.
+4. Read the filtered signal from `uio[0]` over UART (115200 baud, 8 data bits, no parity, 1 stop bit), or directly from `uo[7:0]`.
+
+To run the simulation, with Icarus Verilog installed:
+
+```sh
+cd test
+pip install -r requirements.txt
+make -B
+```
+
+## External hardware
+
+The filter needs no additional components. To read the UART output on a computer, use a USB to serial adapter.
+
+## Source files
+
+| File | Description |
+|---|---|
+| [`tt_um_bruniliomuy_top.v`](src/tt_um_bruniliomuy_top.v) | Top module, sample rate and baud rate timing |
+| [`filtro_fir.v`](src/filtro_fir.v) | FIR filter and coefficients |
+| [`SatTruncFP.v`](src/SatTruncFP.v) | Fixed-point truncation and saturation |
+| [`uart_tx.v`](src/uart_tx.v) | UART transmitter |
+
+## About Tiny Tapeout
+
+Tiny Tapeout is an educational project that makes it easier and cheaper to get digital and analog designs manufactured on a real chip. More information at [tinytapeout.com](https://tinytapeout.com).
+
+## Author
+
+Bruno Moreira ([@BruniliomUY](https://github.com/BruniliomUY))
+
+## License
+
+See [LICENSE](LICENSE).
